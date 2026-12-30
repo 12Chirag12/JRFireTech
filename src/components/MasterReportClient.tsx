@@ -54,6 +54,7 @@ export default function MasterReportClient() {
   const [sectionFilter, setSectionFilter] = useState<"all" | SectionType>("all");
   const [unitFilter, setUnitFilter] = useState<string>("all");
   const [dueFilter, setDueFilter] = useState<"all" | "near_due" | "overdue">("all");
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   // Edit modal
   const [editingRow, setEditingRow] = useState<ServiceReportRow | null>(null);
@@ -229,6 +230,41 @@ export default function MasterReportClient() {
 
   const activeEditSection = editingRow ? SECTION_MAP[editingRow.section_type] : null;
 
+  const selectedFilteredCount = useMemo(
+    () => filteredRows.filter((r) => selectedIds.has(r.id)).length,
+    [filteredRows, selectedIds]
+  );
+
+  const exportTargetRows = useMemo(() => {
+    if (selectedIds.size > 0) {
+      return filteredRows.filter((r) => selectedIds.has(r.id));
+    }
+    return filteredRows;
+  }, [filteredRows, selectedIds]);
+
+  function toggleRowSelected(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleSelectAllFiltered() {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      const allSelected =
+        filteredRows.length > 0 && filteredRows.every((r) => next.has(r.id));
+      if (allSelected) {
+        filteredRows.forEach((r) => next.delete(r.id));
+      } else {
+        filteredRows.forEach((r) => next.add(r.id));
+      }
+      return next;
+    });
+  }
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -244,31 +280,51 @@ export default function MasterReportClient() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {selectedIds.size > 0 && (
+            <button
+              type="button"
+              onClick={() => setSelectedIds(new Set())}
+              className="inline-flex items-center rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              Clear Selection ({selectedIds.size})
+            </button>
+          )}
           <button
             type="button"
             onClick={() =>
               exportMasterReportToExcel(
-                filteredRows,
+                exportTargetRows,
                 reportsById,
-                schedules,
-                "HESA_ONE_Master_Report",
+                selectedIds.size > 0 ? [] : schedules,
+                selectedIds.size > 0
+                  ? `HESA_ONE_Selected_${exportTargetRows.length}`
+                  : "HESA_ONE_Master_Report",
                 settings,
                 nearDueDays
               )
             }
-            disabled={filteredRows.length === 0 && schedules.length === 0}
+            disabled={exportTargetRows.length === 0 && schedules.length === 0}
             className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50"
           >
             <FileSpreadsheet className="h-4 w-4" />
-            Export Excel (.xlsx)
+            Export Excel (
+            {selectedIds.size > 0
+              ? `${selectedFilteredCount} Selected`
+              : `${filteredRows.length} Filtered`}
+            )
           </button>
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800"
+            disabled={exportTargetRows.length === 0}
+            className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50"
           >
             <Printer className="h-4 w-4" />
-            Print Master View
+            Print / PDF (
+            {selectedIds.size > 0
+              ? `${selectedFilteredCount} Selected`
+              : `${filteredRows.length} Filtered`}
+            )
           </button>
         </div>
       </div>
@@ -353,13 +409,18 @@ export default function MasterReportClient() {
       </div>
 
       {/* Results Count */}
-      <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
+      <div className="no-print flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-600">
         <span>
           Showing <strong>{filteredRows.length}</strong> of {rows.length} total
           equipment records
+          {selectedIds.size > 0 && (
+            <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-red-700">
+              {selectedFilteredCount} selected for export
+            </span>
+          )}
         </span>
-        <span className="no-print text-slate-500">
-          Excel export includes Master Summary + dedicated sheet per equipment type + AMC Schedule
+        <span className="text-slate-500">
+          Select rows with checkboxes to export only those rows, or export all filtered rows
         </span>
       </div>
 
@@ -385,22 +446,31 @@ export default function MasterReportClient() {
                     className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
                   >
                     <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-2.5">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">
-                            {sec?.shortTitle ?? row.section_type}
-                          </span>
-                          <span className="text-[11px] font-semibold text-slate-500">
-                            {row.unit_or_plot}
-                          </span>
+                      <div className="flex min-w-0 items-start gap-2.5">
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.has(row.id)}
+                          onChange={() => toggleRowSelected(row.id)}
+                          aria-label={`Select row ${row.id_no || row.sr_no}`}
+                          className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 accent-red-600"
+                        />
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">
+                              {sec?.shortTitle ?? row.section_type}
+                            </span>
+                            <span className="text-[11px] font-semibold text-slate-500">
+                              {row.unit_or_plot}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-sm font-bold text-slate-900">
+                            {row.id_no ? `#${row.id_no} • ` : ""}
+                            {row.location_or_area}
+                          </p>
+                          <p className="text-xs font-medium text-emerald-700">
+                            {rep?.client_name ?? "Report"}
+                          </p>
                         </div>
-                        <p className="mt-1 text-sm font-bold text-slate-900">
-                          {row.id_no ? `#${row.id_no} • ` : ""}
-                          {row.location_or_area}
-                        </p>
-                        <p className="text-xs font-medium text-emerald-700">
-                          {rep?.client_name ?? "Report"}
-                        </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
                         <button
@@ -465,7 +535,7 @@ export default function MasterReportClient() {
             tabIndex={0}
             role="region"
             aria-labelledby="master-table-caption"
-            className="table-wrapper hidden md:block print:block"
+            className="table-wrapper hidden md:block print:hidden"
           >
           <table className="text-left text-xs">
             <caption id="master-table-caption" className="sr-only">
@@ -473,6 +543,18 @@ export default function MasterReportClient() {
             </caption>
             <thead className="bg-slate-900 text-[11px] font-bold uppercase tracking-wide text-white">
               <tr>
+                <th className="w-10 px-3 py-3 text-center">
+                  <input
+                    type="checkbox"
+                    checked={
+                      filteredRows.length > 0 &&
+                      selectedFilteredCount === filteredRows.length
+                    }
+                    onChange={toggleSelectAllFiltered}
+                    aria-label="Select all filtered rows"
+                    className="h-4 w-4 rounded border-slate-400 accent-red-500"
+                  />
+                </th>
                 <th className="px-3 py-3 whitespace-nowrap">Client / Report</th>
                 <th className="px-3 py-3 whitespace-nowrap">Section</th>
                 <th className="px-3 py-3 whitespace-nowrap">Unit / Plot</th>
@@ -492,7 +574,7 @@ export default function MasterReportClient() {
             <tbody className="divide-y divide-slate-200 bg-white">
               {filteredRows.length === 0 ? (
                 <tr>
-                  <td colSpan={14} className="px-4 py-10 text-center text-sm text-slate-500">
+                  <td colSpan={15} className="px-4 py-10 text-center text-sm text-slate-500">
                     No matching records found.
                   </td>
                 </tr>
@@ -502,9 +584,22 @@ export default function MasterReportClient() {
                   const sec = SECTION_MAP[row.section_type];
                   const dueDays = row.due_on_date ? diffDaysFromToday(row.due_on_date) : 9999;
                   const hptDays = row.hpt_due_date ? diffDaysFromToday(row.hpt_due_date) : 9999;
+                  const isChecked = selectedIds.has(row.id);
 
                   return (
-                    <tr key={row.id} className="hover:bg-slate-50">
+                    <tr
+                      key={row.id}
+                      className={`hover:bg-slate-50 ${isChecked ? "bg-red-50/50" : ""}`}
+                    >
+                      <td className="px-3 py-2.5 text-center">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => toggleRowSelected(row.id)}
+                          aria-label={`Select row ${row.id_no || row.sr_no}`}
+                          className="h-4 w-4 rounded border-slate-300 accent-red-600"
+                        />
+                      </td>
                       <td className="px-3 py-2.5 whitespace-nowrap">
                         <Link
                           href={`/reports/${row.report_id}`}
@@ -602,6 +697,79 @@ export default function MasterReportClient() {
         </div>
         </>
       )}
+
+      {/* Clean Print / PDF Output for Selected or Filtered Master Rows */}
+      <section className="hidden print:block">
+        <div className="border-b-2 border-emerald-600 pb-2 text-center">
+          <h1 className="text-lg font-extrabold text-amber-600">
+            {settings?.org_name ?? "HESA ONE LLP"}
+          </h1>
+          <p className="text-xs font-semibold text-slate-800">
+            {settings?.org_address ??
+              "501, Kudan Saiwadi, Pachamarg, Next to CISF Colony, Boisar (West)"}
+          </p>
+          <p className="text-xs font-bold text-red-600">
+            Master Inspection Report ({exportTargetRows.length} rows)
+          </p>
+        </div>
+
+        <table className="mt-3 w-full border-collapse border border-black text-[9px]">
+          <thead>
+            <tr className="bg-slate-100">
+              <th className="border border-black px-1 py-1">Client</th>
+              <th className="border border-black px-1 py-1">Section</th>
+              <th className="border border-black px-1 py-1">Unit / Plot</th>
+              <th className="border border-black px-1 py-1">ID NO.</th>
+              <th className="border border-black px-1 py-1">Location</th>
+              <th className="border border-black px-1 py-1">Type / Cap.</th>
+              <th className="border border-black px-1 py-1">Refill on</th>
+              <th className="border border-black px-1 py-1">Due on</th>
+              <th className="border border-black px-1 py-1">HPT on</th>
+              <th className="border border-black px-1 py-1">HPT Due</th>
+              <th className="border border-black px-1 py-1">Status</th>
+              <th className="border border-black px-1 py-1">Remark</th>
+            </tr>
+          </thead>
+          <tbody>
+            {exportTargetRows.map((row) => {
+              const rep = reportsById[row.report_id];
+              const sec = SECTION_MAP[row.section_type];
+              return (
+                <tr key={row.id}>
+                  <td className="border border-black px-1 py-1">{rep?.client_name ?? ""}</td>
+                  <td className="border border-black px-1 py-1">{sec?.shortTitle ?? row.section_type}</td>
+                  <td className="border border-black px-1 py-1">{row.unit_or_plot}</td>
+                  <td className="border border-black px-1 py-1 text-center">{row.id_no || row.sr_no || "—"}</td>
+                  <td className="border border-black px-1 py-1">{row.location_or_area}</td>
+                  <td className="border border-black px-1 py-1 text-center">
+                    {row.fe_type
+                      ? `${row.fe_type} ${row.fe_capacity}`
+                      : row.details?.type || row.details?.valve_type || "—"}
+                  </td>
+                  <td className="border border-black px-1 py-1 text-center">
+                    {row.refill_on ? formatDisplayDate(row.refill_on) : "—"}
+                  </td>
+                  <td className="border border-black px-1 py-1 text-center">
+                    {row.due_on ? formatDisplayDate(row.due_on) : "—"}
+                  </td>
+                  <td className="border border-black px-1 py-1 text-center">
+                    {row.hpt_on ? formatDisplayDate(row.hpt_on) : "—"}
+                  </td>
+                  <td className="border border-black px-1 py-1 text-center">
+                    {row.hpt_due ? formatDisplayDate(row.hpt_due) : "—"}
+                  </td>
+                  <td className="border border-black px-1 py-1 text-center">
+                    {row.cylinder_pressure ||
+                      Object.values(row.details || {}).filter(Boolean).join(" / ") ||
+                      "—"}
+                  </td>
+                  <td className="border border-black px-1 py-1">{row.remarks || "—"}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </section>
 
       {/* Edit Row Modal from Master Report — Premium Grouped Form */}
       {activeEditSection && (

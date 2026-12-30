@@ -64,6 +64,8 @@ export default function ReportEditorClient({ reportId }: { reportId: string }) {
 
   const [activeSection, setActiveSection] = useState<SectionType>("fire_extinguishers");
   const [unitFilter, setUnitFilter] = useState<string>("all");
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [printScope, setPrintScope] = useState<"full" | "chosen">("full");
 
   // Row Modal State
   const [rowModalOpen, setRowModalOpen] = useState(false);
@@ -143,10 +145,78 @@ export default function ReportEditorClient({ reportId }: { reportId: string }) {
     return Array.from(set);
   }, [sectionRows]);
 
+  useEffect(() => {
+    const onAfterPrint = () => setPrintScope("full");
+    window.addEventListener("afterprint", onAfterPrint);
+    return () => window.removeEventListener("afterprint", onAfterPrint);
+  }, []);
+
   const visibleRows = useMemo(() => {
     if (unitFilter === "all") return sectionRows;
     return sectionRows.filter((r) => r.unit_or_plot === unitFilter);
   }, [sectionRows, unitFilter]);
+
+  const selectedVisibleCount = useMemo(
+    () => visibleRows.filter((r) => selectedIds.has(r.id)).length,
+    [visibleRows, selectedIds]
+  );
+
+  const chosenRows = useMemo(() => {
+    if (selectedIds.size > 0) {
+      return rows.filter((r) => selectedIds.has(r.id));
+    }
+    return visibleRows;
+  }, [rows, visibleRows, selectedIds]);
+
+  function toggleRowSelected(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleSelectAllVisible() {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      const allSelected =
+        visibleRows.length > 0 && visibleRows.every((r) => next.has(r.id));
+      if (allSelected) {
+        visibleRows.forEach((r) => next.delete(r.id));
+      } else {
+        visibleRows.forEach((r) => next.add(r.id));
+      }
+      return next;
+    });
+  }
+
+  function handlePrintWithScope(scope: "full" | "chosen") {
+    setPrintScope(scope);
+    requestAnimationFrame(() => {
+      setTimeout(() => window.print(), 60);
+    });
+  }
+
+  function handleExportChosenExcel() {
+    if (!report || chosenRows.length === 0) return;
+    const suffix =
+      selectedIds.size > 0
+        ? `Selected_${chosenRows.length}`
+        : unitFilter !== "all"
+        ? unitFilter
+        : currentSection.shortTitle;
+    const scopedReport: ServiceReport = {
+      ...report,
+      report_title: `${report.report_title} (${suffix})`,
+    };
+    exportSingleServiceReportToExcel(
+      scopedReport,
+      chosenRows,
+      settings,
+      settings?.near_due_days ?? 15
+    );
+  }
 
   function openAddRowModal() {
     const defaultUnit =
@@ -303,9 +373,10 @@ export default function ReportEditorClient({ reportId }: { reportId: string }) {
     );
   }
 
-  // Group all rows by section -> unit_or_plot for the Printable HESA ONE LLP Report
+  // Group rows for the Printable HESA ONE LLP Report (Full vs Chosen selection/view)
+  const rowsForPrint = printScope === "chosen" ? chosenRows : rows;
   const populatedSections = REPORT_SECTIONS.filter((s) =>
-    rows.some((r) => r.section_type === s.id)
+    rowsForPrint.some((r) => r.section_type === s.id)
   );
 
   return (
@@ -350,14 +421,14 @@ export default function ReportEditorClient({ reportId }: { reportId: string }) {
             }
             className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-600 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
           >
-            <FileSpreadsheet className="h-3.5 w-3.5" /> Excel Export
+            <FileSpreadsheet className="h-3.5 w-3.5" /> Full Excel
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => handlePrintWithScope("full")}
             className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
           >
-            <Printer className="h-3.5 w-3.5" /> Print / Save PDF
+            <Printer className="h-3.5 w-3.5" /> Full PDF
           </button>
         </div>
       </div>
@@ -454,14 +525,47 @@ export default function ReportEditorClient({ reportId }: { reportId: string }) {
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={openAddRowModal}
-            className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-red-700 sm:w-auto"
-          >
-            <Plus className="h-4 w-4" />
-            Add {currentSection.shortTitle} Row
-          </button>
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            {chosenRows.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleExportChosenExcel}
+                  className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-emerald-600 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 sm:flex-initial"
+                >
+                  <FileSpreadsheet className="h-4 w-4" />
+                  Excel ({selectedIds.size > 0 ? `${selectedIds.size} Selected` : unitFilter !== "all" ? unitFilter : currentSection.shortTitle})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handlePrintWithScope("chosen")}
+                  className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50 sm:flex-initial"
+                >
+                  <Printer className="h-4 w-4" />
+                  PDF ({selectedIds.size > 0 ? `${selectedIds.size} Selected` : unitFilter !== "all" ? unitFilter : currentSection.shortTitle})
+                </button>
+              </>
+            )}
+
+            {selectedIds.size > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedIds(new Set())}
+                className="inline-flex min-h-[42px] items-center justify-center rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100"
+              >
+                Clear ({selectedIds.size})
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={openAddRowModal}
+              className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-lg bg-red-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-red-700 sm:w-auto"
+            >
+              <Plus className="h-4 w-4" />
+              Add {currentSection.shortTitle} Row
+            </button>
+          </div>
         </div>
 
         {/* Mobile Card View (< md) */}
@@ -477,14 +581,23 @@ export default function ReportEditorClient({ reportId }: { reportId: string }) {
                 className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
               >
                 <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-2.5">
-                  <div>
-                    <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">
-                      {row.unit_or_plot}
-                    </span>
-                    <p className="mt-1 text-sm font-bold text-slate-900">
-                      {row.id_no ? `#${row.id_no} • ` : ""}
-                      {row.location_or_area || "—"}
-                    </p>
+                  <div className="flex items-start gap-2.5">
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.has(row.id)}
+                      onChange={() => toggleRowSelected(row.id)}
+                      aria-label={`Select row ${row.id_no || row.sr_no}`}
+                      className="mt-1 h-4 w-4 rounded border-slate-300 accent-red-600"
+                    />
+                    <div>
+                      <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">
+                        {row.unit_or_plot}
+                      </span>
+                      <p className="mt-1 text-sm font-bold text-slate-900">
+                        {row.id_no ? `#${row.id_no} • ` : ""}
+                        {row.location_or_area || "—"}
+                      </p>
+                    </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
                     <button
@@ -545,6 +658,18 @@ export default function ReportEditorClient({ reportId }: { reportId: string }) {
             </caption>
             <thead className="bg-slate-900 text-[11px] font-bold uppercase tracking-wide text-white">
               <tr>
+                <th className="w-10 px-3 py-3 text-center">
+                  <input
+                    type="checkbox"
+                    checked={
+                      visibleRows.length > 0 &&
+                      selectedVisibleCount === visibleRows.length
+                    }
+                    onChange={toggleSelectAllVisible}
+                    aria-label="Select all visible rows"
+                    className="h-4 w-4 rounded border-slate-400 accent-red-500"
+                  />
+                </th>
                 <th className="px-3 py-3 whitespace-nowrap">Unit / Plot</th>
                 {currentSection.columns.map((col) => (
                   <th key={col.key} className="px-3 py-3 whitespace-nowrap">
@@ -558,7 +683,7 @@ export default function ReportEditorClient({ reportId }: { reportId: string }) {
               {visibleRows.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={currentSection.columns.length + 2}
+                    colSpan={currentSection.columns.length + 3}
                     className="px-4 py-10 text-center text-sm text-slate-500"
                   >
                     No rows in {currentSection.title}. Click &ldquo;Add{" "}
@@ -570,13 +695,23 @@ export default function ReportEditorClient({ reportId }: { reportId: string }) {
                   const showUnit =
                     idx === 0 ||
                     visibleRows[idx - 1].unit_or_plot !== row.unit_or_plot;
+                  const isChecked = selectedIds.has(row.id);
                   return (
                     <tr
                       key={row.id}
                       className={`hover:bg-slate-50 ${
-                        showUnit && idx > 0 ? "border-t-2 border-slate-300" : ""
-                      }`}
+                        isChecked ? "bg-red-50/50" : ""
+                      } ${showUnit && idx > 0 ? "border-t-2 border-slate-300" : ""}`}
                     >
+                      <td className="px-3 py-2.5 text-center">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => toggleRowSelected(row.id)}
+                          aria-label={`Select row ${row.id_no || row.sr_no}`}
+                          className="h-4 w-4 rounded border-slate-300 accent-red-600"
+                        />
+                      </td>
                       <td className="px-3 py-2.5 font-semibold whitespace-nowrap text-slate-800">
                         {showUnit ? row.unit_or_plot : ""}
                       </td>
@@ -656,7 +791,7 @@ export default function ReportEditorClient({ reportId }: { reportId: string }) {
 
         <div className="mt-4 space-y-6">
           {populatedSections.map((sec) => {
-            const secRows = rows.filter((r) => r.section_type === sec.id);
+            const secRows = rowsForPrint.filter((r) => r.section_type === sec.id);
             const units = Array.from(new Set(secRows.map((r) => r.unit_or_plot)));
             return (
               <div key={sec.id} className="space-y-3">
