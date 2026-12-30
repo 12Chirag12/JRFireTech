@@ -1,16 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Edit3,
   FileSpreadsheet,
   Loader2,
   Printer,
-  Save,
   Search,
   Trash2,
-  X,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { diffDaysFromToday, formatDisplayDate, parsePlainDate } from "@/lib/dates";
@@ -28,6 +26,7 @@ import type {
   ServiceReportRow,
 } from "@/lib/types";
 import { useProfile } from "./ProfileContext";
+import EquipmentRowModal from "./EquipmentRowModal";
 
 function getCellValue(row: ServiceReportRow, col: ColumnDef): string {
   if (col.storage === "top") {
@@ -39,7 +38,6 @@ function getCellValue(row: ServiceReportRow, col: ColumnDef): string {
 export default function MasterReportClient() {
   const supabase = useMemo(() => createClient(), []);
   const { isAdmin } = useProfile();
-  const editDialogRef = useRef<HTMLDialogElement>(null);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -98,13 +96,6 @@ export default function MasterReportClient() {
   useEffect(() => {
     loadMasterData();
   }, [loadMasterData]);
-
-  useEffect(() => {
-    const dlg = editDialogRef.current;
-    if (!dlg) return;
-    if (editingRow && !dlg.open) dlg.showModal();
-    if (!editingRow && dlg.open) dlg.close();
-  }, [editingRow]);
 
   const reportsById = useMemo(
     () => Object.fromEntries(reports.map((r) => [r.id, r])),
@@ -612,95 +603,24 @@ export default function MasterReportClient() {
         </>
       )}
 
-      {/* Edit Row Modal from Master Report */}
-      <dialog
-        ref={editDialogRef}
-        aria-labelledby="master-edit-title"
-        onClose={() => setEditingRow(null)}
-        className="w-full max-w-2xl rounded-2xl bg-transparent p-0"
-      >
-        {editingRow && activeEditSection && (
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-200 bg-slate-900 px-6 py-4 text-white">
-              <h1 id="master-edit-title" className="text-base font-bold">
-                Edit — {activeEditSection.title}
-              </h1>
-              <button
-                type="button"
-                onClick={() => setEditingRow(null)}
-                aria-label="Close modal"
-                className="rounded-lg p-1 text-slate-300 hover:bg-slate-800"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveEdit} className="max-h-[78dvh] space-y-4 overflow-y-auto p-4 sm:p-6">
-              <div>
-                <label htmlFor="m-edit-unit" className="mb-1 block text-xs font-bold text-slate-700">
-                  Unit / Plant / Plot Name
-                </label>
-                <input
-                  id="m-edit-unit"
-                  type="text"
-                  required
-                  value={editUnit}
-                  onChange={(e) => setEditUnit(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm"
-                />
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                {activeEditSection.columns.map((col) => {
-                  const val = editValues[col.key] ?? "";
-                  const useNativeDate =
-                    col.inputType === "date" && (!val || /^\d{4}-\d{2}-\d{2}$/.test(val));
-                  return (
-                    <div key={col.key} className={col.key === "remarks" ? "sm:col-span-2" : ""}>
-                      <label
-                        htmlFor={`m-field-${col.key}`}
-                        className="mb-1 block text-xs font-bold text-slate-800"
-                      >
-                        {col.label}
-                      </label>
-                      <input
-                        id={`m-field-${col.key}`}
-                        type={useNativeDate ? "date" : "text"}
-                        value={val}
-                        onChange={(e) =>
-                          setEditValues((prev) => ({
-                            ...prev,
-                            [col.key]: e.target.value,
-                          }))
-                        }
-                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm"
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setEditingRow(null)}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-5 py-2 text-sm font-semibold text-white"
-                >
-                  {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                  Save Changes
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
-      </dialog>
+      {/* Edit Row Modal from Master Report — Premium Grouped Form */}
+      {activeEditSection && (
+        <EquipmentRowModal
+          open={Boolean(editingRow)}
+          isEditing
+          section={activeEditSection}
+          unitOrPlot={editUnit}
+          unitSuggestions={allUnits}
+          values={editValues}
+          saving={saving}
+          onChangeUnit={(val) => setEditUnit(val)}
+          onChangeValue={(key, val) =>
+            setEditValues((prev) => ({ ...prev, [key]: val }))
+          }
+          onClose={() => setEditingRow(null)}
+          onSubmit={handleSaveEdit}
+        />
+      )}
     </div>
   );
 }

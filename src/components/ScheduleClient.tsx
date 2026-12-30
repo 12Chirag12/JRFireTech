@@ -658,209 +658,223 @@ export default function ScheduleClient() {
         ref={editDialogRef}
         aria-labelledby="sched-modal-title"
         onClose={() => setModalOpen(false)}
-        className="w-full max-w-xl rounded-2xl bg-transparent p-0"
+        className="w-full max-w-2xl rounded-2xl bg-transparent p-0"
       >
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
-          <div className="flex items-center justify-between border-b border-slate-200 bg-slate-900 px-6 py-4 text-white">
-            <h1 id="sched-modal-title" className="text-base font-bold">
-              {form.id ? "Edit AMC Schedule" : "Add New AMC Schedule"}
-            </h1>
+        <div className="flex max-h-[88dvh] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-2xl">
+          <div className="flex shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900 px-5 py-4 text-white sm:px-6">
+            <div>
+              <h1 id="sched-modal-title" className="text-base font-bold">
+                {form.id ? "Edit AMC Schedule" : "Add New AMC Schedule"}
+              </h1>
+              <p className="text-[11px] text-slate-400">
+                Configure client site, inspection frequency &amp; next due date
+              </p>
+            </div>
             <button
               type="button"
               onClick={() => setModalOpen(false)}
               aria-label="Close modal"
-              className="rounded-lg p-1 text-slate-300 hover:bg-slate-800 hover:text-white"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white"
             >
               <X className="h-5 w-5" />
             </button>
           </div>
 
-          <form onSubmit={handleSaveForm} className="max-h-[78dvh] space-y-4 overflow-y-auto p-4 sm:p-6">
-            <div className="grid gap-4 sm:grid-cols-4">
-              <div>
-                <label htmlFor="sched-sr" className="mb-1 block text-xs font-semibold text-slate-700">
-                  SR. NO.
-                </label>
-                <input
-                  id="sched-sr"
-                  type="number"
-                  value={form.sr_no}
-                  onChange={(e) => setForm({ ...form, sr_no: e.target.value })}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm"
-                />
-              </div>
-              <div className="sm:col-span-3">
-                <label htmlFor="sched-company" className="mb-1 block text-xs font-semibold text-slate-700">
-                  COMPANY NAME <span className="text-red-600">*</span>
-                </label>
-                <input
-                  id="sched-company"
-                  type="text"
-                  required
-                  value={form.company_name}
-                  onChange={(e) => setForm({ ...form, company_name: e.target.value })}
-                  placeholder="e.g. KOKUYO CAMLIN"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm"
-                />
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label htmlFor="sched-site" className="mb-1 block text-xs font-semibold text-slate-700">
-                  Site / Location
-                </label>
-                <input
-                  id="sched-site"
-                  type="text"
-                  value={form.site_location}
-                  onChange={(e) => setForm({ ...form, site_location: e.target.value })}
-                  placeholder="Tarapur MIDC / Plot 60"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label htmlFor="sched-scope" className="mb-1 block text-xs font-semibold text-slate-700">
-                  Service Scope
-                </label>
-                <input
-                  id="sched-scope"
-                  type="text"
-                  value={form.service_scope}
-                  onChange={(e) => setForm({ ...form, service_scope: e.target.value })}
-                  placeholder="Full AMC Inspection / Smoke Detector"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-3">
-              <div>
-                <label htmlFor="sched-freq" className="mb-1 block text-xs font-semibold text-slate-700">
-                  Frequency
-                </label>
-                <select
-                  id="sched-freq"
-                  value={form.frequency}
-                  onChange={(e) => {
-                    const nextFreq = e.target.value as FrequencyType;
-                    setForm({
-                      ...form,
-                      frequency: nextFreq,
-                      due_months: FREQUENCY_META[nextFreq].defaultMonths,
-                    });
-                  }}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                >
-                  <option value="monthly">Monthly</option>
-                  <option value="quarterly">Quarterly</option>
-                  <option value="half_yearly">Half-Yearly</option>
-                  <option value="yearly">Yearly</option>
-                  <option value="custom">Custom</option>
-                </select>
-              </div>
-
-              <div>
-                <label htmlFor="sched-next-due" className="mb-1 block text-xs font-semibold text-slate-700">
-                  Next Due Date <span className="text-red-600">*</span>
-                </label>
-                <input
-                  id="sched-next-due"
-                  type="date"
-                  required
-                  value={form.next_due_date}
-                  onChange={(e) => setForm({ ...form, next_due_date: e.target.value })}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="sched-last-done" className="mb-1 block text-xs font-semibold text-slate-700">
-                  Last Done Date
-                </label>
-                <input
-                  id="sched-last-done"
-                  type="date"
-                  value={form.last_done_date}
-                  onChange={(e) => setForm({ ...form, last_done_date: e.target.value })}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
-
-            {form.frequency === "custom" && (
-              <div>
-                <label htmlFor="sched-interval" className="mb-1 block text-xs font-semibold text-slate-700">
-                  Custom Repeat Interval (Days)
-                </label>
-                <input
-                  id="sched-interval"
-                  type="number"
-                  min={1}
-                  value={form.custom_interval_days}
-                  onChange={(e) =>
-                    setForm({ ...form, custom_interval_days: e.target.value })
-                  }
-                  className="w-40 rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-            )}
-
-            <fieldset>
-              <legend className="mb-1.5 text-xs font-semibold text-slate-700">
-                Scheduled Months
-              </legend>
-              <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 md:grid-cols-6">
-                {MONTH_NAMES.map((mName, idx) => {
-                  const mNum = idx + 1;
-                  const checked = form.due_months.includes(mNum);
-                  return (
-                    <label
-                      key={mNum}
-                      className={`flex cursor-pointer items-center justify-center gap-1 rounded-md border px-2 py-1.5 text-xs font-semibold transition ${
-                        checked
-                          ? "border-red-600 bg-red-50 text-red-700"
-                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => toggleMonth(mNum)}
-                        className="sr-only"
-                      />
-                      {mName}
+          <form onSubmit={handleSaveForm} className="flex min-h-0 flex-1 flex-col">
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
+              <section className="space-y-3.5 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+                <h2 className="border-b border-slate-100 pb-2 text-xs font-bold uppercase tracking-wider text-slate-700">
+                  Client Details
+                </h2>
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-12">
+                  <div className="sm:col-span-3">
+                    <label htmlFor="sched-sr" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                      SR. NO.
                     </label>
-                  );
-                })}
-              </div>
-            </fieldset>
+                    <input
+                      id="sched-sr"
+                      type="number"
+                      value={form.sr_no}
+                      onChange={(e) => setForm({ ...form, sr_no: e.target.value })}
+                      className="min-h-[42px] w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm"
+                    />
+                  </div>
+                  <div className="sm:col-span-9">
+                    <label htmlFor="sched-company" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                      COMPANY NAME <span className="text-red-600">*</span>
+                    </label>
+                    <input
+                      id="sched-company"
+                      type="text"
+                      required
+                      value={form.company_name}
+                      onChange={(e) => setForm({ ...form, company_name: e.target.value })}
+                      placeholder="e.g. KOKUYO CAMLIN"
+                      className="min-h-[42px] w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm"
+                    />
+                  </div>
+                  <div className="sm:col-span-6">
+                    <label htmlFor="sched-site" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                      Site / Location
+                    </label>
+                    <input
+                      id="sched-site"
+                      type="text"
+                      value={form.site_location}
+                      onChange={(e) => setForm({ ...form, site_location: e.target.value })}
+                      placeholder="Tarapur MIDC / Plot 60"
+                      className="min-h-[42px] w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm"
+                    />
+                  </div>
+                  <div className="sm:col-span-6">
+                    <label htmlFor="sched-scope" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                      Service Scope
+                    </label>
+                    <input
+                      id="sched-scope"
+                      type="text"
+                      value={form.service_scope}
+                      onChange={(e) => setForm({ ...form, service_scope: e.target.value })}
+                      placeholder="Full AMC Inspection / Smoke Detector"
+                      className="min-h-[42px] w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm"
+                    />
+                  </div>
+                </div>
+              </section>
 
-            <div>
-              <label htmlFor="sched-notes" className="mb-1 block text-xs font-semibold text-slate-700">
-                Notes
-              </label>
-              <textarea
-                id="sched-notes"
-                rows={2}
-                value={form.notes}
-                onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
+              <section className="space-y-3.5 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+                <h2 className="border-b border-slate-100 pb-2 text-xs font-bold uppercase tracking-wider text-slate-700">
+                  Schedule &amp; Cycle
+                </h2>
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+                  <div>
+                    <label htmlFor="sched-freq" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                      Frequency
+                    </label>
+                    <select
+                      id="sched-freq"
+                      value={form.frequency}
+                      onChange={(e) => {
+                        const nextFreq = e.target.value as FrequencyType;
+                        setForm({
+                          ...form,
+                          frequency: nextFreq,
+                          due_months: FREQUENCY_META[nextFreq].defaultMonths,
+                        });
+                      }}
+                      className="min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm"
+                    >
+                      <option value="monthly">Monthly</option>
+                      <option value="quarterly">Quarterly</option>
+                      <option value="half_yearly">Half-Yearly</option>
+                      <option value="yearly">Yearly</option>
+                      <option value="custom">Custom</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label htmlFor="sched-next-due" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                      Next Due Date <span className="text-red-600">*</span>
+                    </label>
+                    <input
+                      id="sched-next-due"
+                      type="date"
+                      required
+                      value={form.next_due_date}
+                      onChange={(e) => setForm({ ...form, next_due_date: e.target.value })}
+                      className="min-h-[42px] w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="sched-last-done" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                      Last Done Date
+                    </label>
+                    <input
+                      id="sched-last-done"
+                      type="date"
+                      value={form.last_done_date}
+                      onChange={(e) => setForm({ ...form, last_done_date: e.target.value })}
+                      className="min-h-[42px] w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm"
+                    />
+                  </div>
+                </div>
+
+                {form.frequency === "custom" && (
+                  <div>
+                    <label htmlFor="sched-interval" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                      Custom Repeat Interval (Days)
+                    </label>
+                    <input
+                      id="sched-interval"
+                      type="number"
+                      min={1}
+                      value={form.custom_interval_days}
+                      onChange={(e) =>
+                        setForm({ ...form, custom_interval_days: e.target.value })
+                      }
+                      className="min-h-[42px] w-44 rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm"
+                    />
+                  </div>
+                )}
+
+                <fieldset>
+                  <legend className="mb-1.5 text-xs font-semibold text-slate-700">
+                    Scheduled Months
+                  </legend>
+                  <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 md:grid-cols-6">
+                    {MONTH_NAMES.map((mName, idx) => {
+                      const mNum = idx + 1;
+                      const checked = form.due_months.includes(mNum);
+                      return (
+                        <label
+                          key={mNum}
+                          className={`flex min-h-[38px] cursor-pointer items-center justify-center rounded-lg border px-2 py-1.5 text-xs font-semibold transition ${
+                            checked
+                              ? "border-red-600 bg-red-50 text-red-700"
+                              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleMonth(mNum)}
+                            className="sr-only"
+                          />
+                          {mName}
+                        </label>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              </section>
+
+              <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+                <label htmlFor="sched-notes" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                  Notes
+                </label>
+                <textarea
+                  id="sched-notes"
+                  rows={2}
+                  value={form.notes}
+                  onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm"
+                />
+              </section>
             </div>
 
-            <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+            <div className="flex shrink-0 justify-end gap-2.5 border-t border-slate-200 bg-white px-4 py-3.5 sm:px-6">
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                className="min-h-[42px] rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-5 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-red-600 px-5 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
               >
                 {saving && <Loader2 className="h-4 w-4 animate-spin" />}
                 Save Schedule

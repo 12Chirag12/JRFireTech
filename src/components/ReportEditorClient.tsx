@@ -25,6 +25,7 @@ import {
 } from "@/lib/report-sections";
 import type { AppSettings, ServiceReport, ServiceReportRow } from "@/lib/types";
 import { useProfile } from "./ProfileContext";
+import EquipmentRowModal from "./EquipmentRowModal";
 
 function getCellValue(row: ServiceReportRow, col: ColumnDef): string {
   if (col.storage === "top") {
@@ -52,7 +53,6 @@ export default function ReportEditorClient({ reportId }: { reportId: string }) {
   const supabase = useMemo(() => createClient(), []);
   const { isAdmin } = useProfile();
   const searchParams = useSearchParams();
-  const rowDialogRef = useRef<HTMLDialogElement>(null);
   const headerDialogRef = useRef<HTMLDialogElement>(null);
 
   const [loading, setLoading] = useState(true);
@@ -112,13 +112,6 @@ export default function ReportEditorClient({ reportId }: { reportId: string }) {
       return () => clearTimeout(timer);
     }
   }, [loading, searchParams]);
-
-  useEffect(() => {
-    const dlg = rowDialogRef.current;
-    if (!dlg) return;
-    if (rowModalOpen && !dlg.open) dlg.showModal();
-    if (!rowModalOpen && dlg.open) dlg.close();
-  }, [rowModalOpen]);
 
   useEffect(() => {
     const dlg = headerDialogRef.current;
@@ -745,123 +738,27 @@ export default function ReportEditorClient({ reportId }: { reportId: string }) {
         </table>
       </section>
 
-      {/* Add / Edit Equipment Row Modal — Exact Word Doc Column Labels */}
-      <dialog
-        ref={rowDialogRef}
-        aria-labelledby="row-modal-title"
+      {/* Add / Edit Equipment Row Modal — Premium Grouped Form */}
+      <EquipmentRowModal
+        open={rowModalOpen}
+        isEditing={Boolean(rowDraft.id)}
+        section={currentSection}
+        unitOrPlot={rowDraft.unit_or_plot}
+        unitSuggestions={unitOptions}
+        values={rowDraft.values}
+        saving={saving}
+        onChangeUnit={(val) =>
+          setRowDraft((prev) => ({ ...prev, unit_or_plot: val }))
+        }
+        onChangeValue={(key, val) =>
+          setRowDraft((prev) => ({
+            ...prev,
+            values: { ...prev.values, [key]: val },
+          }))
+        }
         onClose={() => setRowModalOpen(false)}
-        className="w-full max-w-2xl rounded-2xl bg-transparent p-0"
-      >
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
-          <div className="flex items-center justify-between border-b border-slate-200 bg-slate-900 px-6 py-4 text-white">
-            <h1 id="row-modal-title" className="text-base font-bold">
-              {rowDraft.id ? "Edit" : "Add"} — {currentSection.title}
-            </h1>
-            <button
-              type="button"
-              onClick={() => setRowModalOpen(false)}
-              aria-label="Close modal"
-              className="rounded-lg p-1 text-slate-300 hover:bg-slate-800"
-            >
-              <X className="h-5 w-5" />
-            </button>
-          </div>
-
-          <form onSubmit={handleSaveRow} className="max-h-[78dvh] space-y-4 overflow-y-auto p-4 sm:p-6">
-            <div>
-              <label htmlFor="row-unit" className="mb-1 block text-xs font-bold text-slate-700">
-                Unit / Plant / Plot Name <span className="text-red-600">*</span>
-              </label>
-              <input
-                id="row-unit"
-                type="text"
-                list="unit-suggestions"
-                required
-                value={rowDraft.unit_or_plot}
-                onChange={(e) =>
-                  setRowDraft((prev) => ({ ...prev, unit_or_plot: e.target.value }))
-                }
-                placeholder="Unit - I / Unit - II / New Building / Plot No. J-149 (A.P Enterprises)"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm"
-              />
-              <datalist id="unit-suggestions">
-                <option value="Unit - I" />
-                <option value="Unit - II" />
-                <option value="New Building" />
-                <option value="New Plant" />
-                <option value="Main Plant" />
-                {unitOptions.map((u) => (
-                  <option key={u} value={u} />
-                ))}
-              </datalist>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              {currentSection.columns.map((col) => {
-                const inputId = `field-${activeSection}-${col.key}`;
-                const listId = col.suggestions ? `list-${activeSection}-${col.key}` : undefined;
-                const val = rowDraft.values[col.key] ?? "";
-                const isDateField = col.inputType === "date";
-                // If legacy partial date like "07/2028" or "Sep - 2029", keep text input unless ISO date or empty
-                const useNativeDate =
-                  isDateField && (!val || /^\d{4}-\d{2}-\d{2}$/.test(val));
-
-                return (
-                  <div key={col.key} className={col.key === "remarks" ? "sm:col-span-2" : ""}>
-                    <label
-                      htmlFor={inputId}
-                      className="mb-1 block text-xs font-bold text-slate-800"
-                    >
-                      {col.label}
-                      {col.required && <span className="ml-0.5 text-red-600">*</span>}
-                    </label>
-                    <input
-                      id={inputId}
-                      type={useNativeDate ? "date" : "text"}
-                      list={listId}
-                      required={col.required}
-                      value={val}
-                      placeholder={col.placeholder}
-                      onChange={(e) =>
-                        setRowDraft((prev) => ({
-                          ...prev,
-                          values: { ...prev.values, [col.key]: e.target.value },
-                        }))
-                      }
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-base text-slate-900 focus:border-red-600 focus:outline-none sm:text-sm"
-                    />
-                    {listId && col.suggestions && (
-                      <datalist id={listId}>
-                        {col.suggestions.map((opt) => (
-                          <option key={opt} value={opt} />
-                        ))}
-                      </datalist>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
-              <button
-                type="button"
-                onClick={() => setRowModalOpen(false)}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-5 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
-              >
-                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                Save Row
-              </button>
-            </div>
-          </form>
-        </div>
-      </dialog>
+        onSubmit={handleSaveRow}
+      />
 
       {/* Edit Report Header Modal */}
       <dialog
@@ -870,8 +767,8 @@ export default function ReportEditorClient({ reportId }: { reportId: string }) {
         onClose={() => setHeaderModalOpen(false)}
         className="w-full max-w-xl rounded-2xl bg-transparent p-0"
       >
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
-          <div className="flex items-center justify-between border-b border-slate-200 bg-slate-900 px-6 py-4 text-white">
+        <div className="flex max-h-[88dvh] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 shadow-2xl">
+          <div className="flex shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900 px-5 py-4 text-white sm:px-6">
             <h1 id="hdr-modal-title" className="text-base font-bold">
               Edit Report Header &amp; Sign-off
             </h1>
@@ -879,135 +776,140 @@ export default function ReportEditorClient({ reportId }: { reportId: string }) {
               type="button"
               onClick={() => setHeaderModalOpen(false)}
               aria-label="Close modal"
-              className="rounded-lg p-1 text-slate-300 hover:bg-slate-800"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white"
             >
               <X className="h-5 w-5" />
             </button>
           </div>
-          <form onSubmit={handleSaveHeader} className="space-y-4 p-6">
-            <div>
-              <label htmlFor="hdr-title" className="mb-1 block text-xs font-bold text-slate-700">
-                Report Title
-              </label>
-              <input
-                id="hdr-title"
-                type="text"
-                required
-                value={headerDraft.report_title ?? ""}
-                onChange={(e) =>
-                  setHeaderDraft((d) => ({ ...d, report_title: e.target.value }))
-                }
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="hdr-client" className="mb-1 block text-xs font-bold text-slate-700">
-                Client Name
-              </label>
-              <input
-                id="hdr-client"
-                type="text"
-                required
-                value={headerDraft.client_name ?? ""}
-                onChange={(e) =>
-                  setHeaderDraft((d) => ({ ...d, client_name: e.target.value }))
-                }
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="hdr-addr" className="mb-1 block text-xs font-bold text-slate-700">
-                Client Address
-              </label>
-              <textarea
-                id="hdr-addr"
-                rows={2}
-                value={headerDraft.client_address ?? ""}
-                onChange={(e) =>
-                  setHeaderDraft((d) => ({ ...d, client_address: e.target.value }))
-                }
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label htmlFor="hdr-from" className="mb-1 block text-xs font-bold text-slate-700">
-                  Date From
-                </label>
-                <input
-                  id="hdr-from"
-                  type="date"
-                  value={headerDraft.inspection_date_from ?? ""}
-                  onChange={(e) =>
-                    setHeaderDraft((d) => ({
-                      ...d,
-                      inspection_date_from: e.target.value,
-                    }))
-                  }
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label htmlFor="hdr-to" className="mb-1 block text-xs font-bold text-slate-700">
-                  Date To
-                </label>
-                <input
-                  id="hdr-to"
-                  type="date"
-                  value={headerDraft.inspection_date_to ?? ""}
-                  onChange={(e) =>
-                    setHeaderDraft((d) => ({
-                      ...d,
-                      inspection_date_to: e.target.value,
-                    }))
-                  }
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label htmlFor="hdr-done" className="mb-1 block text-xs font-bold text-slate-700">
-                  Done by (Names)
-                </label>
-                <input
-                  id="hdr-done"
-                  type="text"
-                  value={headerDraft.done_by_names ?? ""}
-                  onChange={(e) =>
-                    setHeaderDraft((d) => ({ ...d, done_by_names: e.target.value }))
-                  }
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label htmlFor="hdr-ver" className="mb-1 block text-xs font-bold text-slate-700">
-                  Verify by (Names)
-                </label>
-                <input
-                  id="hdr-ver"
-                  type="text"
-                  value={headerDraft.verified_by_names ?? ""}
-                  onChange={(e) =>
-                    setHeaderDraft((d) => ({ ...d, verified_by_names: e.target.value }))
-                  }
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
+          <form onSubmit={handleSaveHeader} className="flex min-h-0 flex-1 flex-col">
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
+              <section className="space-y-3.5 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+                <div>
+                  <label htmlFor="hdr-title" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    Report Title
+                  </label>
+                  <input
+                    id="hdr-title"
+                    type="text"
+                    required
+                    value={headerDraft.report_title ?? ""}
+                    onChange={(e) =>
+                      setHeaderDraft((d) => ({ ...d, report_title: e.target.value }))
+                    }
+                    className="min-h-[42px] w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="hdr-client" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    Client Name
+                  </label>
+                  <input
+                    id="hdr-client"
+                    type="text"
+                    required
+                    value={headerDraft.client_name ?? ""}
+                    onChange={(e) =>
+                      setHeaderDraft((d) => ({ ...d, client_name: e.target.value }))
+                    }
+                    className="min-h-[42px] w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="hdr-addr" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    Client Address
+                  </label>
+                  <textarea
+                    id="hdr-addr"
+                    rows={2}
+                    value={headerDraft.client_address ?? ""}
+                    onChange={(e) =>
+                      setHeaderDraft((d) => ({ ...d, client_address: e.target.value }))
+                    }
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm"
+                  />
+                </div>
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="hdr-from" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                      Date From
+                    </label>
+                    <input
+                      id="hdr-from"
+                      type="date"
+                      value={headerDraft.inspection_date_from ?? ""}
+                      onChange={(e) =>
+                        setHeaderDraft((d) => ({
+                          ...d,
+                          inspection_date_from: e.target.value,
+                        }))
+                      }
+                      className="min-h-[42px] w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="hdr-to" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                      Date To
+                    </label>
+                    <input
+                      id="hdr-to"
+                      type="date"
+                      value={headerDraft.inspection_date_to ?? ""}
+                      onChange={(e) =>
+                        setHeaderDraft((d) => ({
+                          ...d,
+                          inspection_date_to: e.target.value,
+                        }))
+                      }
+                      className="min-h-[42px] w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm"
+                    />
+                  </div>
+                </div>
+              </section>
+
+              <section className="grid gap-3.5 rounded-xl border border-slate-200 bg-white p-4 shadow-2xs sm:grid-cols-2">
+                <div>
+                  <label htmlFor="hdr-done" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    Done by (Names)
+                  </label>
+                  <input
+                    id="hdr-done"
+                    type="text"
+                    value={headerDraft.done_by_names ?? ""}
+                    onChange={(e) =>
+                      setHeaderDraft((d) => ({ ...d, done_by_names: e.target.value }))
+                    }
+                    className="min-h-[42px] w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="hdr-ver" className="mb-1.5 block text-xs font-semibold text-slate-700">
+                    Verify by (Names)
+                  </label>
+                  <input
+                    id="hdr-ver"
+                    type="text"
+                    value={headerDraft.verified_by_names ?? ""}
+                    onChange={(e) =>
+                      setHeaderDraft((d) => ({ ...d, verified_by_names: e.target.value }))
+                    }
+                    className="min-h-[42px] w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm"
+                  />
+                </div>
+              </section>
             </div>
 
-            <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+            <div className="flex shrink-0 justify-end gap-2.5 border-t border-slate-200 bg-white px-4 py-3.5 sm:px-6">
               <button
                 type="button"
                 onClick={() => setHeaderModalOpen(false)}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700"
+                className="min-h-[42px] rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-5 py-2 text-sm font-semibold text-white"
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-red-600 px-5 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
               >
                 {saving && <Loader2 className="h-4 w-4 animate-spin" />}
                 Save Header
