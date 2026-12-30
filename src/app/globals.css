@@ -53,8 +53,7 @@ dialog:modal {
   border: 0;
   padding: 0;
   background: transparent;
-  inline-size: min(94dvw, 900px);
-  max-inline-size: 94dvw;
+  max-inline-size: min(94dvw, 820px);
   max-block-size: 92dvh;
 }
 
