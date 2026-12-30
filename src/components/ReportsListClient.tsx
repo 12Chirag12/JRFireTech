@@ -30,8 +30,8 @@ export default function ReportsListClient() {
   const [query, setQuery] = useState("");
   const [exportingId, setExportingId] = useState<string | null>(null);
 
-  const loadReports = useCallback(async () => {
-    setLoading(true);
+  const loadReports = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     setError("");
     try {
       const [repRes, rowsRes] = await Promise.all([
@@ -96,15 +96,16 @@ export default function ReportsListClient() {
     ) {
       return;
     }
+    setReports((prev) => prev.filter((r) => r.id !== rep.id));
     const { error: delErr } = await supabase
       .from("service_reports")
       .delete()
       .eq("id", rep.id);
     if (delErr) {
       setError(delErr.message);
+      await loadReports(true);
       return;
     }
-    await loadReports();
   }
 
   const filtered = useMemo(() => {

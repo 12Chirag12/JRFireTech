@@ -1,15 +1,12 @@
-import { createServerSupabase } from "@/lib/supabase/server";
+import { getServerAuthContext } from "@/lib/supabase/server";
 import AppShell from "@/components/AppShell";
 import DashboardClient from "@/components/DashboardClient";
 
 export default async function HomePage() {
-  const supabase = await createServerSupabase();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { user, profile } = await getServerAuthContext();
 
   return (
-    <AppShell userEmail={user?.email}>
+    <AppShell userEmail={user?.email} initialProfile={profile}>
       <DashboardClient />
     </AppShell>
   );

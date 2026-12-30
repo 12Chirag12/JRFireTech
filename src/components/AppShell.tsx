@@ -31,17 +31,23 @@ const NAV_ITEMS = [
 
 export default function AppShell({
   userEmail,
+  initialProfile,
   children,
 }: {
   userEmail?: string;
+  initialProfile?: UserProfile | null;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [profileLoading, setProfileLoading] = useState(true);
+  const [profile, setProfile] = useState<UserProfile | null>(
+    initialProfile ?? null
+  );
+  const [profileLoading, setProfileLoading] = useState(
+    initialProfile === undefined
+  );
 
   const loadProfile = useCallback(async () => {
     setProfileLoading(true);
@@ -65,8 +71,10 @@ export default function AppShell({
   }, [supabase]);
 
   useEffect(() => {
-    loadProfile();
-  }, [loadProfile]);
+    if (initialProfile === undefined) {
+      loadProfile();
+    }
+  }, [initialProfile, loadProfile]);
 
   useEffect(() => {
     if (!mobileOpen) return;

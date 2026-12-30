@@ -77,8 +77,8 @@ export default function ReportEditorClient({ reportId }: { reportId: string }) {
   const [headerModalOpen, setHeaderModalOpen] = useState(false);
   const [headerDraft, setHeaderDraft] = useState<Partial<ServiceReport>>({});
 
-  const loadReport = useCallback(async () => {
-    setLoading(true);
+  const loadReport = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     setError("");
     try {
       const [repRes, rowRes, setRes] = await Promise.all([
@@ -297,7 +297,7 @@ export default function ReportEditorClient({ reportId }: { reportId: string }) {
       }
 
       setRowModalOpen(false);
-      await loadReport();
+      await loadReport(true);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to save row.");
     } finally {
@@ -313,15 +313,16 @@ export default function ReportEditorClient({ reportId }: { reportId: string }) {
     ) {
       return;
     }
+    setRows((prev) => prev.filter((r) => r.id !== row.id));
     const { error: delErr } = await supabase
       .from("service_report_rows")
       .delete()
       .eq("id", row.id);
     if (delErr) {
       setError(delErr.message);
+      await loadReport(true);
       return;
     }
-    await loadReport();
   }
 
   async function handleSaveHeader(e: React.FormEvent<HTMLFormElement>) {
@@ -349,7 +350,7 @@ export default function ReportEditorClient({ reportId }: { reportId: string }) {
 
       if (updErr) throw updErr;
       setHeaderModalOpen(false);
-      await loadReport();
+      await loadReport(true);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to update report header.");
     } finally {

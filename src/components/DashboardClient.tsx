@@ -51,8 +51,8 @@ export default function DashboardClient() {
   const [hasAutoOpened, setHasAutoOpened] = useState(false);
   const [queueFilter, setQueueFilter] = useState<"all" | "overdue" | "amc" | "ext">("all");
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     setError("");
     try {
       const [settingsRes, schedRes, repRes, extRes] = await Promise.all([
@@ -121,75 +121,119 @@ export default function DashboardClient() {
             sched.due_months,
             sched.custom_interval_days
           )
-        : sched.next_due_date;
+        : addYearsToPlainDate(sched.next_due_date, 10);
 
-      const { error: logErr } = await supabase.from("amc_schedule_logs").insert({
-        schedule_id: sched.id,
-        period_label: getPeriodLabel(sched.next_due_date, sched.frequency),
-        due_date: sched.next_due_date,
-        completed_date: today,
-        completed_by: profile?.full_name || "Dashboard Quick Done",
-        remarks: "Marked done from Near-Due Alert",
-      });
-      if (logErr) throw logErr;
+      // Optimistic UI update so the item disappears immediately
+      setSchedules((prev) =>
+        prev.map((s) =>
+          s.id === sched.id
+            ? { ...s, last_done_date: today, next_due_date: nextDate }
+            : s
+        )
+      );
 
-      const { error: updErr } = await supabase
-        .from("amc_schedules")
-        .update({
-          last_done_date: today,
-          next_due_date: renewNextCycle ? nextDate : addYearsToPlainDate(sched.next_due_date, 10),
-        })
-        .eq("id", sched.id);
-      if (updErr) throw updErr;
+      const [{ error: logErr }, { error: updErr }] = await Promise.all([
+        supabase.from("amc_schedule_logs").insert({
+          schedule_id: sched.id,
+          period_label: getPeriodLabel(sched.next_due_date, sched.frequency),
+          due_date: sched.next_due_date,
+          completed_date: today,
+          completed_by: profile?.full_name || "Dashboard Quick Done",
+          remarks: "Marked done from Near-Due Alert",
+        }),
+        supabase
+          .from("amc_schedules")
+          .update({
+            last_done_date: today,
+            next_due_date: nextDate,
+          })
+          .eq("id", sched.id),
+      ]);
+      if (logErr) {
+        await loadData(true);
+        throw logErr;
+      }
+      if (updErr) {
+        await loadData(true);
+        throw updErr;
+      }
     } else if (alert.kind === "extinguisher_due") {
       const row = extRows.find((r) => r.id === alert.sourceId);
       if (!row) return;
 
-      if (renewNextCycle) {
-        const nextDue = addYearsToPlainDate(today, 2);
-        const { error: updErr } = await supabase
-          .from("service_report_rows")
-          .update({
+      const nextDue = renewNextCycle ? addYearsToPlainDate(today, 2) : row.due_on;
+      const nextDueDate = renewNextCycle ? nextDue : row.due_on_date;
+
+      setExtRows((prev) =>
+        prev.map((r) =>
+          r.id === row.id
+            ? {
+                ...r,
+                refill_on: renewNextCycle ? today : r.refill_on,
+                due_on: nextDue,
+                due_on_date: nextDueDate,
+                due_done_for_date: row.due_on_date,
+              }
+            : r
+        )
+      );
+
+      const updatePayload = renewNextCycle
+        ? {
             refill_on: today,
             due_on: nextDue,
             due_on_date: nextDue,
             due_done_for_date: row.due_on_date,
-          })
-          .eq("id", row.id);
-        if (updErr) throw updErr;
-      } else {
-        const { error: updErr } = await supabase
-          .from("service_report_rows")
-          .update({ due_done_for_date: row.due_on_date })
-          .eq("id", row.id);
-        if (updErr) throw updErr;
+          }
+        : { due_done_for_date: row.due_on_date };
+
+      const { error: updErr } = await supabase
+        .from("service_report_rows")
+        .update(updatePayload)
+        .eq("id", row.id);
+      if (updErr) {
+        await loadData(true);
+        throw updErr;
       }
     } else if (alert.kind === "extinguisher_hpt_due") {
       const row = extRows.find((r) => r.id === alert.sourceId);
       if (!row) return;
 
-      if (renewNextCycle) {
-        const nextHpt = addYearsToPlainDate(today, 3);
-        const { error: updErr } = await supabase
-          .from("service_report_rows")
-          .update({
+      const nextHpt = renewNextCycle ? addYearsToPlainDate(today, 3) : row.hpt_due;
+      const nextHptDate = renewNextCycle ? nextHpt : row.hpt_due_date;
+
+      setExtRows((prev) =>
+        prev.map((r) =>
+          r.id === row.id
+            ? {
+                ...r,
+                hpt_on: renewNextCycle ? today : r.hpt_on,
+                hpt_due: nextHpt,
+                hpt_due_date: nextHptDate,
+                hpt_done_for_date: row.hpt_due_date,
+              }
+            : r
+        )
+      );
+
+      const updatePayload = renewNextCycle
+        ? {
             hpt_on: today,
             hpt_due: nextHpt,
             hpt_due_date: nextHpt,
             hpt_done_for_date: row.hpt_due_date,
-          })
-          .eq("id", row.id);
-        if (updErr) throw updErr;
-      } else {
-        const { error: updErr } = await supabase
-          .from("service_report_rows")
-          .update({ hpt_done_for_date: row.hpt_due_date })
-          .eq("id", row.id);
-        if (updErr) throw updErr;
+          }
+        : { hpt_done_for_date: row.hpt_due_date };
+
+      const { error: updErr } = await supabase
+        .from("service_report_rows")
+        .update(updatePayload)
+        .eq("id", row.id);
+      if (updErr) {
+        await loadData(true);
+        throw updErr;
       }
     }
-
-    await loadData();
   }
 
   async function handleSeedInitialData() {

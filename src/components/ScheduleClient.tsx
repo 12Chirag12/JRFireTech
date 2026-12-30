@@ -91,8 +91,8 @@ export default function ScheduleClient() {
   const [modalOpen, setModalOpen] = useState(false);
   const [historyTarget, setHistoryTarget] = useState<AmcSchedule | null>(null);
 
-  const loadSchedules = useCallback(async () => {
-    setLoading(true);
+  const loadSchedules = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     setError("");
     try {
       const [schedRes, logRes] = await Promise.all([
@@ -230,7 +230,7 @@ export default function ScheduleClient() {
       }
 
       setModalOpen(false);
-      await loadSchedules();
+      await loadSchedules(true);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to save schedule.");
     } finally {
@@ -248,45 +248,57 @@ export default function ScheduleClient() {
       s.custom_interval_days
     );
 
-    const { error: logErr } = await supabase.from("amc_schedule_logs").insert({
-      schedule_id: s.id,
-      period_label: getPeriodLabel(s.next_due_date, s.frequency),
-      due_date: s.next_due_date,
-      completed_date: today,
-      completed_by: "Schedule Checkbox",
-      remarks: `Completed ${FREQUENCY_META[s.frequency].label} visit`,
-    });
+    setSchedules((prev) =>
+      prev.map((item) =>
+        item.id === s.id
+          ? { ...item, last_done_date: today, next_due_date: nextDate }
+          : item
+      )
+    );
+
+    const [{ error: logErr }, { error: updErr }] = await Promise.all([
+      supabase.from("amc_schedule_logs").insert({
+        schedule_id: s.id,
+        period_label: getPeriodLabel(s.next_due_date, s.frequency),
+        due_date: s.next_due_date,
+        completed_date: today,
+        completed_by: "Schedule Checkbox",
+        remarks: `Completed ${FREQUENCY_META[s.frequency].label} visit`,
+      }),
+      supabase
+        .from("amc_schedules")
+        .update({
+          last_done_date: today,
+          next_due_date: nextDate,
+        })
+        .eq("id", s.id),
+    ]);
     if (logErr) {
       setError(logErr.message);
+      await loadSchedules(true);
       return;
     }
-
-    const { error: updErr } = await supabase
-      .from("amc_schedules")
-      .update({
-        last_done_date: today,
-        next_due_date: nextDate,
-      })
-      .eq("id", s.id);
     if (updErr) {
       setError(updErr.message);
+      await loadSchedules(true);
       return;
     }
 
-    await loadSchedules();
+    loadSchedules(true);
   }
 
   async function handleDeleteRow(s: AmcSchedule) {
     if (!window.confirm(`Delete AMC schedule for "${s.company_name}"?`)) return;
+    setSchedules((prev) => prev.filter((item) => item.id !== s.id));
     const { error: delErr } = await supabase
       .from("amc_schedules")
       .delete()
       .eq("id", s.id);
     if (delErr) {
       setError(delErr.message);
+      await loadSchedules(true);
       return;
     }
-    await loadSchedules();
   }
 
   function toggleMonth(monthNum: number) {

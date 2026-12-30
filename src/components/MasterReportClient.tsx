@@ -61,8 +61,8 @@ export default function MasterReportClient() {
   const [editUnit, setEditUnit] = useState("");
   const [editValues, setEditValues] = useState<Record<string, string>>({});
 
-  const loadMasterData = useCallback(async () => {
-    setLoading(true);
+  const loadMasterData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     setError("");
     try {
       const [repRes, rowRes, schedRes, setRes] = await Promise.all([
@@ -201,7 +201,7 @@ export default function MasterReportClient() {
       if (updErr) throw updErr;
 
       setEditingRow(null);
-      await loadMasterData();
+      await loadMasterData(true);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to save row.");
     } finally {
@@ -217,15 +217,16 @@ export default function MasterReportClient() {
     ) {
       return;
     }
+    setRows((prev) => prev.filter((r) => r.id !== row.id));
     const { error: delErr } = await supabase
       .from("service_report_rows")
       .delete()
       .eq("id", row.id);
     if (delErr) {
       setError(delErr.message);
+      await loadMasterData(true);
       return;
     }
-    await loadMasterData();
   }
 
   const activeEditSection = editingRow ? SECTION_MAP[editingRow.section_type] : null;

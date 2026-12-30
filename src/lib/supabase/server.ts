@@ -1,5 +1,7 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { cache } from "react";
+import type { UserProfile } from "@/lib/types";
 
 function getSupabaseKey(): string | undefined {
   return (
@@ -43,3 +45,23 @@ export async function createServerSupabase() {
     }
   );
 }
+
+export const getServerAuthContext = cache(async () => {
+  if (!isServerSupabaseConfigured()) {
+    return { user: null, profile: null as UserProfile | null };
+  }
+  const supabase = await createServerSupabase();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return { user: null, profile: null as UserProfile | null };
+  }
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("*")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  return { user, profile: (profile as UserProfile) ?? null };
+});
