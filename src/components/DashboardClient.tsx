@@ -4,8 +4,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowRight,
   BellRing,
   CalendarClock,
+  Check,
   CheckCircle2,
   ClipboardList,
   DatabaseZap,
@@ -36,7 +38,7 @@ import { useProfile } from "./ProfileContext";
 
 export default function DashboardClient() {
   const supabase = useMemo(() => createClient(), []);
-  const { isAdmin } = useProfile();
+  const { isAdmin, profile } = useProfile();
 
   const [loading, setLoading] = useState(true);
   const [seeding, setSeeding] = useState(false);
@@ -47,6 +49,7 @@ export default function DashboardClient() {
   const [extRows, setExtRows] = useState<ServiceReportRow[]>([]);
   const [popupOpen, setPopupOpen] = useState(false);
   const [hasAutoOpened, setHasAutoOpened] = useState(false);
+  const [queueFilter, setQueueFilter] = useState<"all" | "overdue" | "amc" | "ext">("all");
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -125,7 +128,7 @@ export default function DashboardClient() {
         period_label: getPeriodLabel(sched.next_due_date, sched.frequency),
         due_date: sched.next_due_date,
         completed_date: today,
-        completed_by: "Dashboard Quick Done",
+        completed_by: profile?.full_name || "Dashboard Quick Done",
         remarks: "Marked done from Near-Due Alert",
       });
       if (logErr) throw logErr;
@@ -211,6 +214,17 @@ export default function DashboardClient() {
     return counts;
   }, [schedules]);
 
+  const overdueCount = alerts.filter((a) => a.daysRemaining < 0).length;
+
+  const filteredQueue = useMemo(() => {
+    return alerts.filter((a) => {
+      if (queueFilter === "overdue") return a.daysRemaining < 0;
+      if (queueFilter === "amc") return a.kind === "amc_schedule";
+      if (queueFilter === "ext") return a.kind !== "amc_schedule";
+      return true;
+    });
+  }, [alerts, queueFilter]);
+
   if (loading) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center gap-3 text-slate-600">
@@ -224,7 +238,7 @@ export default function DashboardClient() {
 
   return (
     <div className="space-y-6">
-      {/* Persistent Near-Due Pop-up Dialog */}
+      {/* Executive Near-Due Pop-up */}
       <NearDuePopup
         alerts={alerts}
         nearDueDays={nearDueDays}
@@ -233,15 +247,25 @@ export default function DashboardClient() {
         onAllDoneClose={() => setPopupOpen(false)}
       />
 
-      {/* Top Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      {/* Owner Overview Banner */}
+      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:flex-row sm:items-center sm:p-6">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Dashboard
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center rounded-full bg-red-50 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-red-700">
+              {settings?.org_name ?? "HESA ONE LLP"}
+            </span>
+            <span className="text-xs font-medium text-slate-400">•</span>
+            <span className="text-xs font-medium text-slate-500">
+              Today: {formatDisplayDate(getTodayPlainDate())}
+            </span>
+          </div>
+          <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900">
+            Operations Dashboard
           </h1>
-          <p className="text-sm text-slate-600">
-            {settings?.org_name ?? "HESA ONE LLP"} • Near-due threshold:{" "}
-            <strong>{nearDueDays} days</strong>
+          <p className="mt-0.5 text-sm text-slate-600">
+            Tracking <strong>{schedules.length}</strong> AMC clients and{" "}
+            <strong>{extRows.length}</strong> fire extinguishers •{" "}
+            <span className="font-medium text-slate-700">{nearDueDays}-day alert window</span>
           </p>
         </div>
 
@@ -250,15 +274,15 @@ export default function DashboardClient() {
             <button
               type="button"
               onClick={() => setPopupOpen(true)}
-              className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-red-700"
+              className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-2 text-sm font-bold text-slate-950 shadow-xs transition hover:bg-amber-400"
             >
-              <BellRing className="h-4 w-4 animate-pulse" />
-              Open Near-Due Pop-up ({alerts.length})
+              <BellRing className="h-4 w-4" />
+              Review Alerts ({alerts.length})
             </button>
           )}
           <Link
             href="/reports/new"
-            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
+            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-slate-800"
           >
             <Plus className="h-4 w-4" /> New Service Report
           </Link>
@@ -306,67 +330,75 @@ export default function DashboardClient() {
         </section>
       )}
 
-      {/* KPI Grid */}
+      {/* 4 Executive KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div
-          className={`rounded-2xl border p-5 shadow-xs ${
+        <button
+          type="button"
+          onClick={() => alerts.length > 0 && setPopupOpen(true)}
+          className={`group rounded-2xl border p-5 text-left shadow-xs transition ${
             alerts.length > 0
-              ? "border-red-200 bg-red-50"
-              : "border-emerald-200 bg-emerald-50"
+              ? "border-amber-200 bg-gradient-to-br from-amber-50/70 to-white hover:border-amber-300"
+              : "border-emerald-200 bg-gradient-to-br from-emerald-50/70 to-white"
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Near-Due Alerts
             </span>
-            {alerts.length > 0 ? (
-              <AlertTriangle className="h-5 w-5 text-red-600" />
-            ) : (
-              <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-            )}
+            <div
+              className={`flex h-9 w-9 items-center justify-center rounded-xl ${
+                alerts.length > 0
+                  ? "bg-amber-100 text-amber-700"
+                  : "bg-emerald-100 text-emerald-700"
+              }`}
+            >
+              {alerts.length > 0 ? (
+                <AlertTriangle className="h-4 w-4" />
+              ) : (
+                <CheckCircle2 className="h-4 w-4" />
+              )}
+            </div>
           </div>
-          <p className="mt-2 text-3xl font-extrabold text-slate-900">
-            {alerts.length}
-          </p>
-          <p className="mt-1 text-xs text-slate-600">
+          <p className="mt-3 text-3xl font-extrabold text-slate-900">{alerts.length}</p>
+          <p className="mt-1 text-xs font-medium text-slate-600">
             {alerts.length > 0
-              ? `${alerts.filter((a) => a.daysRemaining < 0).length} overdue • Pop-up active until Done`
-              : "All near-due items completed!"}
+              ? `${overdueCount} overdue • ${alerts.length - overdueCount} due within ${nearDueDays}d`
+              : "All near-due items completed"}
           </p>
-        </div>
+        </button>
 
         <Link
           href="/schedule"
-          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-slate-300"
+          className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-slate-300"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
               AMC Clients
             </span>
-            <CalendarClock className="h-5 w-5 text-blue-600" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+              <CalendarClock className="h-4 w-4" />
+            </div>
           </div>
-          <p className="mt-2 text-3xl font-extrabold text-slate-900">
-            {schedules.length}
-          </p>
+          <p className="mt-3 text-3xl font-extrabold text-slate-900">{schedules.length}</p>
           <p className="mt-1 text-xs text-slate-600">
             {freqCounts.monthly} Monthly • {freqCounts.quarterly} Quarterly •{" "}
-            {freqCounts.half_yearly} Half-Yr • {freqCounts.yearly} Yearly
+            {freqCounts.half_yearly} Half-Yr
           </p>
         </Link>
 
         <Link
           href="/reports"
-          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-slate-300"
+          className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-slate-300"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Service Reports
             </span>
-            <ClipboardList className="h-5 w-5 text-orange-600" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-red-50 text-red-600">
+              <ClipboardList className="h-4 w-4" />
+            </div>
           </div>
-          <p className="mt-2 text-3xl font-extrabold text-slate-900">
-            {reports.length}
-          </p>
+          <p className="mt-3 text-3xl font-extrabold text-slate-900">{reports.length}</p>
           <p className="mt-1 text-xs text-slate-600">
             {extRows.length} Fire Extinguishers tracked
           </p>
@@ -374,110 +406,228 @@ export default function DashboardClient() {
 
         <Link
           href="/master-report"
-          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-slate-300"
+          className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-xs transition hover:border-emerald-300"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Master Report
             </span>
-            <FileSpreadsheet className="h-5 w-5 text-emerald-600" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+              <FileSpreadsheet className="h-4 w-4" />
+            </div>
           </div>
-          <p className="mt-2 text-lg font-bold text-slate-900">
-            Excel &amp; Print Export
-          </p>
-          <p className="mt-1 text-xs text-slate-600">
-            View all units, plots &amp; export .xlsx
+          <p className="mt-3 text-lg font-bold text-slate-900">Excel &amp; PDF</p>
+          <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-emerald-700 group-hover:underline">
+            Export entire report <ArrowRight className="h-3 w-3" />
           </p>
         </Link>
       </div>
 
-      {/* Live Near-Due Queue on Page */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
-          <div>
-            <h2 className="text-lg font-bold text-slate-900">
-              Pending Near-Due &amp; Overdue Queue
-            </h2>
-            <p className="text-xs text-slate-600">
-              Check any item below (or in the pop-up) to mark it Done and advance its cycle.
-            </p>
-          </div>
-          <Link
-            href="/schedule"
-            className="text-xs font-semibold text-red-600 hover:underline"
-          >
-            Manage full AMC Schedule &rarr;
-          </Link>
-        </div>
+      {/* Two-Column Executive Overview */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        {/* Left: Priority Action Queue */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6 lg:col-span-8">
+          <div className="flex flex-col gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                Priority Action Queue
+              </h2>
+              <p className="text-xs text-slate-500">
+                Mark items Done directly here as inspections or refills finish.
+              </p>
+            </div>
 
-        {alerts.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-10 text-center">
-            <CheckCircle2 className="h-10 w-10 text-emerald-600" />
-            <p className="mt-2 font-semibold text-slate-900">
-              Everything is up to date!
-            </p>
-            <p className="text-xs text-slate-500">
-              No AMC visits, Extinguisher refills, or HPT checks are due within {nearDueDays} days.
-            </p>
-          </div>
-        ) : (
-          <div className="mt-4 divide-y divide-slate-100">
-            {alerts.map((alert) => (
-              <div
-                key={alert.alertId}
-                className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="flex items-start gap-3">
-                  <div
-                    className={`mt-0.5 rounded-lg p-2 ${
-                      alert.daysRemaining < 0
-                        ? "bg-red-100 text-red-700"
-                        : "bg-amber-100 text-amber-800"
-                    }`}
-                  >
-                    {alert.kind === "amc_schedule" ? (
-                      <CalendarClock className="h-4 w-4" />
-                    ) : (
-                      <Flame className="h-4 w-4" />
-                    )}
-                  </div>
-                  <div>
-                    <p className="text-sm font-bold text-slate-900">{alert.title}</p>
-                    <p className="text-xs text-slate-600">
-                      {alert.subtitle} • {alert.meta}
-                    </p>
-                    <p className="mt-0.5 text-xs font-semibold text-slate-700">
-                      Due: {formatDisplayDate(alert.dueDate)}{" "}
-                      <span
-                        className={
-                          alert.daysRemaining < 0 ? "text-red-600" : "text-amber-700"
-                        }
-                      >
-                        (
-                        {alert.daysRemaining < 0
-                          ? `${Math.abs(alert.daysRemaining)} days overdue`
-                          : alert.daysRemaining === 0
-                          ? "Today"
-                          : `in ${alert.daysRemaining} days`}
-                        )
-                      </span>
-                    </p>
-                  </div>
-                </div>
-
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { id: "all", label: `All (${alerts.length})` },
+                { id: "overdue", label: `Overdue (${overdueCount})` },
+                {
+                  id: "amc",
+                  label: `AMC (${alerts.filter((a) => a.kind === "amc_schedule").length})`,
+                },
+                {
+                  id: "ext",
+                  label: `Extinguishers (${alerts.filter((a) => a.kind !== "amc_schedule").length})`,
+                },
+              ].map((t) => (
                 <button
+                  key={t.id}
                   type="button"
-                  onClick={() => handleMarkAlertDone(alert, true)}
-                  className="inline-flex min-h-[40px] w-full shrink-0 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-emerald-700 sm:w-auto sm:self-center"
+                  onClick={() => setQueueFilter(t.id as typeof queueFilter)}
+                  className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+                    queueFilter === t.id
+                      ? "bg-slate-900 text-white"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
                 >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  Mark Done
+                  {t.label}
                 </button>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
-        )}
-      </section>
+
+          {filteredQueue.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-12 text-center">
+              <CheckCircle2 className="h-10 w-10 text-emerald-600" />
+              <p className="mt-2 font-semibold text-slate-900">
+                All caught up!
+              </p>
+              <p className="text-xs text-slate-500">
+                No pending items in this view within {nearDueDays} days.
+              </p>
+            </div>
+          ) : (
+            <div className="mt-2 divide-y divide-slate-100">
+              {filteredQueue.map((alert) => {
+                const isOverdue = alert.daysRemaining < 0;
+                return (
+                  <div
+                    key={alert.alertId}
+                    className="relative flex flex-col gap-3 py-3.5 pl-3 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`absolute top-3.5 bottom-3.5 left-0 w-1 rounded-full ${
+                        isOverdue ? "bg-red-600" : "bg-amber-400"
+                      }`}
+                    />
+                    <div className="flex min-w-0 items-start gap-3">
+                      <div
+                        className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                          alert.kind === "amc_schedule"
+                            ? "bg-blue-50 text-blue-600"
+                            : "bg-orange-50 text-orange-600"
+                        }`}
+                      >
+                        {alert.kind === "amc_schedule" ? (
+                          <CalendarClock className="h-4 w-4" />
+                        ) : (
+                          <Flame className="h-4 w-4" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="truncate text-sm font-bold text-slate-900">
+                            {alert.title}
+                          </p>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                              isOverdue
+                                ? "bg-red-50 text-red-700 ring-1 ring-red-200"
+                                : "bg-amber-50 text-amber-800 ring-1 ring-amber-200"
+                            }`}
+                          >
+                            {isOverdue
+                              ? `${Math.abs(alert.daysRemaining)}d overdue`
+                              : alert.daysRemaining === 0
+                              ? "Due Today"
+                              : `Due in ${alert.daysRemaining}d`}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-xs text-slate-600">
+                          {alert.subtitle} • {alert.meta} •{" "}
+                          <span className="font-semibold text-slate-800">
+                            {formatDisplayDate(alert.dueDate)}
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleMarkAlertDone(alert, true)}
+                      className="inline-flex min-h-[38px] w-full shrink-0 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-700 sm:w-auto"
+                    >
+                      <Check className="h-3.5 w-3.5 stroke-[2.5]" />
+                      Mark Done
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Right: AMC Frequency Mix & Recent Service Reports */}
+        <div className="space-y-6 lg:col-span-4">
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h2 className="text-sm font-bold text-slate-900">AMC Portfolio Mix</h2>
+              <Link
+                href="/schedule"
+                className="text-xs font-semibold text-red-600 hover:underline"
+              >
+                View all
+              </Link>
+            </div>
+            <div className="mt-4 space-y-3">
+              {[
+                { label: "Monthly", count: freqCounts.monthly, color: "bg-blue-600" },
+                { label: "Quarterly", count: freqCounts.quarterly, color: "bg-emerald-600" },
+                { label: "Half-Yearly", count: freqCounts.half_yearly, color: "bg-amber-500" },
+                { label: "Yearly", count: freqCounts.yearly, color: "bg-purple-600" },
+                { label: "Custom", count: freqCounts.custom, color: "bg-slate-600" },
+              ].map((item) => {
+                const pct =
+                  schedules.length > 0
+                    ? Math.round((item.count / schedules.length) * 100)
+                    : 0;
+                return (
+                  <div key={item.label}>
+                    <div className="mb-1 flex justify-between text-xs font-semibold">
+                      <span className="text-slate-700">{item.label}</span>
+                      <span className="text-slate-900">{item.count}</span>
+                    </div>
+                    <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className={`h-full rounded-full ${item.color}`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h2 className="text-sm font-bold text-slate-900">Recent Service Reports</h2>
+              <Link
+                href="/reports"
+                className="text-xs font-semibold text-red-600 hover:underline"
+              >
+                View all
+              </Link>
+            </div>
+            {reports.length === 0 ? (
+              <p className="py-6 text-center text-xs text-slate-500">
+                No service reports created yet.
+              </p>
+            ) : (
+              <div className="mt-3 space-y-2.5">
+                {reports.slice(0, 4).map((rep) => (
+                  <Link
+                    key={rep.id}
+                    href={`/reports/${rep.id}`}
+                    className="block rounded-xl border border-slate-100 bg-slate-50/70 p-3 transition hover:border-slate-300 hover:bg-white"
+                  >
+                    <p className="truncate text-xs font-bold text-slate-900">
+                      {rep.report_title}
+                    </p>
+                    <p className="mt-0.5 truncate text-[11px] font-medium text-emerald-700">
+                      {rep.client_name}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      Date: {formatDisplayDate(rep.inspection_date_from)}
+                    </p>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      </div>
     </div>
   );
 }
