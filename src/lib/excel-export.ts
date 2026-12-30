@@ -59,18 +59,18 @@ function getCellValue(row: ServiceReportRow, col: ColumnDef): string {
   return raw;
 }
 
-function autoFitColumns(ws: ExcelJS.Worksheet, minWidth = 10, maxWidth = 42) {
+function autoFitColumns(ws: ExcelJS.Worksheet, minWidth = 7, maxWidth = 34) {
   ws.columns.forEach((column) => {
     let maxLen = minWidth;
     column.eachCell?.({ includeEmpty: false }, (cell) => {
-      // Skip wide merged banner rows (row 1-4)
-      if (Number(cell.row) <= 4 && cell.isMerged) return;
+      // Never let merged banner, section title, or unit/plot header rows stretch column widths
+      if (cell.isMerged) return;
       const val = cell.value == null ? "" : String(cell.value);
       const longestLine = val
         .split("\n")
         .reduce((acc, line) => Math.max(acc, line.length), 0);
-      if (longestLine + 3 > maxLen) {
-        maxLen = longestLine + 3;
+      if (longestLine + 2.5 > maxLen) {
+        maxLen = longestLine + 2.5;
       }
     });
     column.width = Math.min(Math.max(maxLen, minWidth), maxWidth);
@@ -187,8 +187,8 @@ function addLetterhead(
     pattern: "solid",
     fgColor: { argb: "FFF1F5F9" },
   };
-  r4.getCell(1).alignment = { horizontal: "center", vertical: "middle" };
-  r4.height = 18;
+  r4.getCell(1).alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+  r4.height = 28;
 
   return 6; // next available row (leaves row 5 blank)
 }
