@@ -573,47 +573,57 @@ export default function ReportEditorClient({ reportId }: { reportId: string }) {
                   </td>
                 </tr>
               ) : (
-                visibleRows.map((row) => (
-                  <tr key={row.id} className="hover:bg-slate-50">
-                    <td className="px-3 py-2.5 font-semibold whitespace-nowrap text-slate-700">
-                      {row.unit_or_plot}
-                    </td>
-                    {currentSection.columns.map((col) => {
-                      const val = getCellValue(row, col);
-                      return (
-                        <td key={col.key} className="px-3 py-2.5 whitespace-nowrap text-slate-800">
-                          {col.inputType === "date" && parsePlainDate(val)
-                            ? formatDisplayDate(val)
-                            : val || "—"}
-                        </td>
-                      );
-                    })}
-                    <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => openEditRowModal(row)}
-                          aria-label={`Edit row ${row.id_no || row.sr_no}`}
-                          className="rounded border border-slate-200 p-1 text-blue-600 hover:bg-blue-50"
-                          title="Edit row"
-                        >
-                          <Edit3 className="h-3.5 w-3.5" />
-                        </button>
-                        {isAdmin && (
+                visibleRows.map((row, idx) => {
+                  const showUnit =
+                    idx === 0 ||
+                    visibleRows[idx - 1].unit_or_plot !== row.unit_or_plot;
+                  return (
+                    <tr
+                      key={row.id}
+                      className={`hover:bg-slate-50 ${
+                        showUnit && idx > 0 ? "border-t-2 border-slate-300" : ""
+                      }`}
+                    >
+                      <td className="px-3 py-2.5 font-semibold whitespace-nowrap text-slate-800">
+                        {showUnit ? row.unit_or_plot : ""}
+                      </td>
+                      {currentSection.columns.map((col) => {
+                        const val = getCellValue(row, col);
+                        return (
+                          <td key={col.key} className="px-3 py-2.5 whitespace-nowrap text-slate-800">
+                            {col.inputType === "date" && parsePlainDate(val)
+                              ? formatDisplayDate(val)
+                              : val || "—"}
+                          </td>
+                        );
+                      })}
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => handleDeleteRow(row)}
-                            aria-label={`Delete row ${row.id_no || row.sr_no}`}
-                            className="rounded border border-slate-200 p-1 text-red-600 hover:bg-red-50"
-                            title="Delete row (Admin only)"
+                            onClick={() => openEditRowModal(row)}
+                            aria-label={`Edit row ${row.id_no || row.sr_no}`}
+                            className="rounded border border-slate-200 p-1 text-blue-600 hover:bg-blue-50"
+                            title="Edit row"
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            <Edit3 className="h-3.5 w-3.5" />
                           </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteRow(row)}
+                              aria-label={`Delete row ${row.id_no || row.sr_no}`}
+                              className="rounded border border-slate-200 p-1 text-red-600 hover:bg-red-50"
+                              title="Delete row (Admin only)"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
